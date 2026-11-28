@@ -1,0 +1,15 @@
+[
+    {
+        "id": "user_6b0a727e4146f",
+        "name": "JERIN",
+        "email": "jerin.mou@uttarauniversity.edu.bd",
+        "password": "$2y$12$ncvJQakUODh2H\/bfTfjF0eTCr\/OXOg5yv0ypCBkulW8cflWvbziHW",
+        "cycle_tracking": true
+    },
+    {
+        "name": "jam",
+        "email": "jerinaslam04@gmail.com",
+        "password": "$2y$12$BDWuiAJaotHovQYg9vyW8OyjCxbFfessiY.b4l8LryYlSovL\/TKR2",
+        "created_at": "2026-11-28 10:02:37"
+    }
+]
