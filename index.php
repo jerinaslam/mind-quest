@@ -10,115 +10,144 @@ if (isset($_SESSION['user'])) {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MIND QUEST - Login &amp; Sign Up</title>
+  <title>MIND QUEST - Sign In</title>
   <link rel="stylesheet" href="assets/css/style.css" />
   <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 </head>
 <body>
-  <div class="auth-shell">
-    <div class="auth-top-bar">
-      Need Immediate Help? Call National Emergency: <strong>999</strong> or Kaan Pete Roi: <strong>09612-119911</strong>
-    </div>
+  <div class="app-shell">
+    <section class="panel" style="max-width:460px; margin:40px auto;">
+      <h2>MIND QUEST</h2>
+      <p class="sub-text">Choose User Login / Sign Up or Admin Login.</p>
 
-    <div class="auth-card">
-      <div class="auth-header">
-        <h1>MIND QUEST</h1>
-        <p>Your personal space for mental wellness &amp; mood tracking</p>
+      <div style="display:flex; gap:10px; margin-bottom:16px;">
+        <button type="button" id="btnTabUser" class="btn-primary">User Login</button>
+        <button type="button" id="btnTabAdmin" class="btn-outline">Admin Login</button>
       </div>
 
-      <div class="auth-switch">
-        <button type="button" class="btn-primary" id="showLoginBtn">Login</button>
-        <button type="button" class="btn-outline" id="showSignupBtn">Sign Up</button>
+      <!-- USER LOGIN & SIGN UP -->
+      <div id="userAuthPanel">
+        <div style="display:flex; gap:12px; margin-bottom:14px;">
+          <button type="button" id="btnShowLogin" class="btn-primary">Log In</button>
+          <button type="button" id="btnShowSignup" class="btn-outline">Sign Up</button>
+        </div>
+
+        <form id="userLoginForm">
+          <label for="loginEmail">Email</label>
+          <input type="email" id="loginEmail" name="email" placeholder="Enter your email" required />
+
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" name="password" placeholder="Enter your password" required />
+
+          <button type="submit" class="btn-primary">Log In</button>
+        </form>
+
+        <form id="userSignupForm" style="display:none;">
+          <label for="signupName">Full Name</label>
+          <input type="text" id="signupName" name="name" placeholder="Enter your full name" required />
+
+          <label for="signupEmail">Email</label>
+          <input type="email" id="signupEmail" name="email" placeholder="Enter your email" required />
+
+          <label for="signupPassword">Password</label>
+          <input type="password" id="signupPassword" name="password" placeholder="Create a password" required />
+
+          <button type="submit" class="btn-primary">Sign Up</button>
+        </form>
       </div>
 
-      <!-- Login Form -->
-      <form id="loginForm">
-        <label for="loginEmail">Email</label>
-        <input type="email" id="loginEmail" name="email" placeholder="you@example.com" required />
+      <!-- ADMIN LOGIN -->
+      <div id="adminAuthPanel" style="display:none;">
+        <form id="adminLoginForm">
+          <label for="adminPassword">Admin Password</label>
+          <input type="password" id="adminPassword" name="admin_password" placeholder="Enter admin password" required />
 
-        <label for="loginPassword">Password</label>
-        <input type="password" id="loginPassword" name="password" placeholder="Enter your password" required />
+          <button type="submit" class="btn-primary">Admin Login</button>
+        </form>
+      </div>
 
-        <button type="submit" class="btn-primary" style="width:100%;">Login</button>
-      </form>
-
-      <!-- Sign Up Form -->
-      <form id="signupForm" style="display:none;">
-        <label for="signupName">Full Name</label>
-        <input type="text" id="signupName" name="name" placeholder="Your name" required />
-
-        <label for="signupEmail">Email</label>
-        <input type="email" id="signupEmail" name="email" placeholder="you@example.com" required />
-
-        <label for="signupPassword">Password</label>
-        <input type="password" id="signupPassword" name="password" placeholder="Create a password" required />
-
-        <button type="submit" class="btn-primary" style="width:100%;">Create Account</button>
-      </form>
-
-      <div id="authMessage" class="msg-box"></div>
-      <div class="disclaimer-note">Reminder: Online diagnosis is not 100% real. Consult a qualified specialist when needed.</div>
-    </div>
+      <div id="authMessage" class="msg-box" style="margin-top:12px;"></div>
+    </section>
   </div>
 
   <script>
-    $(document).ready(function () {
-      $("#showLoginBtn").on("click", function () {
-        $("#loginForm").show();
-        $("#signupForm").hide();
-        $("#showLoginBtn").removeClass("btn-outline").addClass("btn-primary");
-        $("#showSignupBtn").removeClass("btn-primary").addClass("btn-outline");
-        $("#authMessage").text("");
-      });
+  (function () {
+    const msgBox = document.getElementById('authMessage');
+    function showMsg(text, isErr) {
+      msgBox.style.color = isErr ? '#b91c1c' : '#15803d';
+      msgBox.textContent = text;
+    }
 
-      $("#showSignupBtn").on("click", function () {
-        $("#signupForm").show();
-        $("#loginForm").hide();
-        $("#showSignupBtn").removeClass("btn-outline").addClass("btn-primary");
-        $("#showLoginBtn").removeClass("btn-primary").addClass("btn-outline");
-        $("#authMessage").text("");
-      });
+    const btnTabUser = document.getElementById('btnTabUser');
+    const btnTabAdmin = document.getElementById('btnTabAdmin');
+    const userAuthPanel = document.getElementById('userAuthPanel');
+    const adminAuthPanel = document.getElementById('adminAuthPanel');
 
-      $("#loginForm").on("submit", function (e) {
-        e.preventDefault();
-        $.ajax({
-          url: "api/auth_handler.php?action=login",
-          type: "POST",
-          data: $(this).serialize(),
-          dataType: "json",
-          success: function (res) {
-            if (res.status) {
-              window.location.href = "dashboard.php";
-            } else {
-              $("#authMessage").text(res.message || "Invalid email or password.");
-            }
-          },
-          error: function () {
-            $("#authMessage").text("Could not connect to server.");
-          }
-        });
-      });
-
-      $("#signupForm").on("submit", function (e) {
-        e.preventDefault();
-        $.ajax({
-          url: "api/auth_handler.php?action=signup",
-          type: "POST",
-          data: $(this).serialize(),
-          dataType: "json",
-          success: function (res) {
-            if (res.status) {
-              window.location.href = "dashboard.php";
-            } else {
-              $("#authMessage").text(res.message || "Could not sign up.");
-            }
-          },
-          error: function () {
-            $("#authMessage").text("Could not connect to server.");
-          }
-        });
-      });
+    btnTabUser.addEventListener('click', function () {
+      userAuthPanel.style.display = 'block';
+      adminAuthPanel.style.display = 'none';
+      showMsg('', false);
     });
+
+    btnTabAdmin.addEventListener('click', function () {
+      adminAuthPanel.style.display = 'block';
+      userAuthPanel.style.display = 'none';
+      showMsg('', false);
+    });
+
+    const btnShowLogin = document.getElementById('btnShowLogin');
+    const btnShowSignup = document.getElementById('btnShowSignup');
+    const userLoginForm = document.getElementById('userLoginForm');
+    const userSignupForm = document.getElementById('userSignupForm');
+
+    btnShowLogin.addEventListener('click', function () {
+      userLoginForm.style.display = 'block';
+      userSignupForm.style.display = 'none';
+      showMsg('', false);
+    });
+
+    btnShowSignup.addEventListener('click', function () {
+      userSignupForm.style.display = 'block';
+      userLoginForm.style.display = 'none';
+      showMsg('', false);
+    });
+
+    async function sendAuth(action, formEl) {
+      showMsg('Please wait...', false);
+      const fd = new FormData(formEl);
+      fd.append('action', action);
+      const res = await fetch('api/auth_handler.php', { method: 'POST', body: fd });
+      return await res.json();
+    }
+
+    userLoginForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const data = await sendAuth('login', userLoginForm);
+      showMsg(data.message || 'Done', !data.status);
+      if (data.status) {
+        window.location.href = 'dashboard.php';
+      }
+    });
+
+    userSignupForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const data = await sendAuth('signup', userSignupForm);
+      showMsg(data.message || 'Done', !data.status);
+      if (data.status) {
+        window.location.href = 'dashboard.php';
+      }
+    });
+
+    const adminLoginForm = document.getElementById('adminLoginForm');
+    adminLoginForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const data = await sendAuth('admin_login', adminLoginForm);
+      showMsg(data.message || 'Done', !data.status);
+      if (data.status) {
+        window.location.href = data.redirect || 'admin.php';
+      }
+    });
+  })();
   </script>
 </body>
 </html>

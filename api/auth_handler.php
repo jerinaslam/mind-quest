@@ -1,42 +1,22 @@
 <?php
 session_start();
+header('Content-Type: application/json; charset=UTF-8');
+require_once __DIR__ . '/mailer.php';
 
-$action = $_GET['action'] ?? $_POST['action'] ?? '';
-$usersFile = __DIR__ . '/../data/users.json';
+$dataDir   = __DIR__ . '/../data';
+$usersFile = $dataDir . '/users.json';
+$logsFile  = $dataDir . '/login_logs.json';
 
-if ($action === 'logout') {
-    $_SESSION = [];
-    if (ini_get('session.use_cookies')) {
-        $params = session_get_cookie_params();
-        setcookie(
-            session_name(),
-            '',
-            time() - 42000,
-            $params['path'],
-            $params['domain'],
-            $params['secure'],
-            $params['httponly']
-        );
-    }
-    session_destroy();
-
-    if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
-        header('Content-Type: application/json');
-        echo json_encode(['status' => true, 'message' => 'Logged out.']);
-    } else {
-        header('Location: ../index.php');
-    }
-    exit;
-}
-
-header('Content-Type: application/json');
-
-$dataDir = dirname($usersFile);
 if (!is_dir($dataDir)) {
     mkdir($dataDir, 0777, true);
 }
+
 if (!file_exists($usersFile)) {
-    file_put_contents($usersFile, json_encode([], JSON_PRETTY_PRINT));
+    file_put_contents($usersFile, json_encode([], JSON_PRETTY_PRINT), LOCK_EX);
+}
+
+if (!file_exists($logsFile)) {
+    file_put_contents($logsFile, json_encode([], JSON_PRETTY_PRINT), LOCK_EX);
 }
 
 $users = json_decode((string) file_get_contents($usersFile), true);
@@ -44,13 +24,34 @@ if (!is_array($users)) {
     $users = [];
 }
 
+function saveActivityLog(string $logsFile, string $name, string $email, string $event): void
+{
+    $logs = json_decode((string) @file_get_contents($logsFile), true);
+    if (!is_array($logs)) {
+        $logs = [];
+    }
+
+    array_unshift($logs, [
+        'name'  => $name,
+        'email' => $email,
+        'event' => $event,
+        'time'  => date('Y-m-d h:i:s A'),
+        'ip'    => $_SERVER['REMOTE_ADDR'] ?? 'Unknown'
+    ]);
+
+    file_put_contents($logsFile, json_encode($logs, JSON_PRETTY_PRINT), LOCK_EX);
+}
+
+$action = trim((string) ($_POST['action'] ?? $_GET['action'] ?? ''));
+
+// SIGN UP
 if ($action === 'signup') {
-    $name = trim((string) ($_POST['name'] ?? ''));
-    $email = strtolower(trim((string) ($_POST['email'] ?? '')));
+    $name     = trim((string) ($_POST['name'] ?? ''));
+    $email    = strtolower(trim((string) ($_POST['email'] ?? '')));
     $password = (string) ($_POST['password'] ?? '');
 
     if ($name === '' || $email === '' || $password === '') {
-        echo json_encode(['status' => false, 'message' => 'Please fill in all fields.']);
+        echo json_encode(['status' => false, 'message' => 'All fields are required.']);
         exit;
     }
 
@@ -66,28 +67,42 @@ if ($action === 'signup') {
         }
     }
 
-    $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
     $newUser = [
-        'name' => $name,
-        'email' => $email,
-        'password' => $hashedPassword,
-        'created_at' => date('Y-m-d H:i:s')
+        'id'         => uniqid('usr_', true),
+        'name'       => $name,
+        'email'      => $email,
+        'password'   => password_hash($password, PASSWORD_DEFAULT),
+        'created_at' => date('Y-m-d h:i:s A')
     ];
 
     $users[] = $newUser;
-    file_put_contents($usersFile, json_encode($users, JSON_PRETTY_PRINT));
+    file_put_contents($usersFile, json_encode($users, JSON_PRETTY_PRINT), LOCK_EX);
 
     $_SESSION['user'] = [
-        'name' => $newUser['name'],
+        'id'    => $newUser['id'],
+        'name'  => $newUser['name'],
         'email' => $newUser['email']
     ];
 
-    echo json_encode(['status' => true, 'message' => 'Account created successfully.']);
+    saveActivityLog($logsFile, $name, $email, 'Sign Up');
+
+    $subject = 'Welcome to MIND QUEST!';
+    $body    = "Hi {$name},\r\n\r\n"
+             . "Welcome to MIND QUEST! Your account has been successfully created.\r\n\r\n"
+             . "Regards,\r\nMIND QUEST Team";
+    sendNotificationEmail($email, $name, $subject, $body);
+
+    echo json_encode([
+        'status'  => true,
+        'message' => 'Account created! Confirmation email sent.',
+        'user'    => $_SESSION['user']
+    ]);
     exit;
 }
 
+// LOG IN
 if ($action === 'login') {
-    $email = strtolower(trim((string) ($_POST['email'] ?? '')));
+    $email    = strtolower(trim((string) ($_POST['email'] ?? '')));
     $password = (string) ($_POST['password'] ?? '');
 
     if ($email === '' || $password === '') {
@@ -95,17 +110,33 @@ if ($action === 'login') {
         exit;
     }
 
-    foreach ($users as $u) {
-        $storedEmail = strtolower((string) ($u['email'] ?? ''));
-        $storedHash = (string) ($u['password'] ?? '');
+    foreach ($users as $user) {
+        $userEmail = strtolower((string) ($user['email'] ?? ''));
+        $storedPwd = (string) ($user['password'] ?? '');
 
-        if ($storedEmail === $email && $storedHash !== '' && password_verify($password, $storedHash)) {
-            session_regenerate_id(true);
+        if ($userEmail === $email && password_verify($password, $storedPwd)) {
+            $userName = $user['name'] ?? 'User';
+
             $_SESSION['user'] = [
-                'name' => (string) ($u['name'] ?? 'User'),
-                'email' => $storedEmail
+                'id'    => $user['id'] ?? '',
+                'name'  => $userName,
+                'email' => $user['email']
             ];
-            echo json_encode(['status' => true, 'message' => 'Login successful.']);
+
+            saveActivityLog($logsFile, $userName, $user['email'], 'Log In');
+
+            $time    = date('Y-m-d h:i A');
+            $subject = 'Login Confirmation - MIND QUEST';
+            $body    = "Hi {$userName},\r\n\r\n"
+                     . "You have successfully logged in to your MIND QUEST account on {$time}.\r\n\r\n"
+                     . "Regards,\r\nMIND QUEST Team";
+            sendNotificationEmail($user['email'], $userName, $subject, $body);
+
+            echo json_encode([
+                'status'  => true,
+                'message' => 'Login successful! Confirmation email sent.',
+                'user'    => $_SESSION['user']
+            ]);
             exit;
         }
     }
@@ -114,4 +145,58 @@ if ($action === 'login') {
     exit;
 }
 
-echo json_encode(['status' => false, 'message' => 'Invalid request.']);
+// ADMIN LOG IN
+if ($action === 'admin_login') {
+    $adminPassInput  = (string) ($_POST['admin_password'] ?? '');
+    $adminPassSecret = 'admin123';
+
+    if ($adminPassInput !== '' && hash_equals($adminPassSecret, $adminPassInput)) {
+        $_SESSION['is_admin'] = true;
+        echo json_encode([
+            'status'   => true,
+            'message'  => 'Admin login successful.',
+            'redirect' => 'admin.php'
+        ]);
+        exit;
+    }
+
+    echo json_encode(['status' => false, 'message' => 'Invalid admin password.']);
+    exit;
+}
+
+// LOG OUT
+if ($action === 'logout') {
+    $userEmail = $_SESSION['user']['email'] ?? '';
+    $userName  = $_SESSION['user']['name'] ?? 'User';
+
+    $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $params = session_get_cookie_params();
+        setcookie(
+            session_name(),
+            '',
+            time() - 42000,
+            $params['path'],
+            $params['domain'],
+            $params['secure'],
+            $params['httponly']
+        );
+    }
+    session_destroy();
+
+    if ($userEmail !== '') {
+        saveActivityLog($logsFile, $userName, $userEmail, 'Log Out');
+
+        $time    = date('Y-m-d h:i A');
+        $subject = 'Logout Confirmation - MIND QUEST';
+        $body    = "Hi {$userName},\r\n\r\n"
+                 . "You have safely logged out of your MIND QUEST account on {$time}.\r\n\r\n"
+                 . "Regards,\r\nMIND QUEST Team";
+        sendNotificationEmail($userEmail, $userName, $subject, $body);
+    }
+
+    echo json_encode(['status' => true, 'message' => 'Logged out successfully.']);
+    exit;
+}
+
+echo json_encode(['status' => false, 'message' => 'Invalid request action.']);
